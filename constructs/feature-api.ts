@@ -33,17 +33,18 @@ export class FeatureApi extends Construct {
         restApiName: `project-sandbox-${stage}-api`,
         defaultCorsPreflightOptions: {
           allowOrigins: allowedOrigins,
-          allowMethods: ["POST", "OPTIONS"],
+          allowMethods: ["GET", "POST", "OPTIONS"],
           allowHeaders: ["Content-Type"],
         },
         deployOptions: { stageName: stage },
       });
 
-    const entry = path.resolve(process.cwd(), "lambda/handlers/createFeature.ts");
+    const entryCreate = path.resolve(process.cwd(), "lambda/handlers/createFeature.ts");
+    const entryList = path.resolve(process.cwd(), "lambda/handlers/listFeatures.ts");
 
     // --- Lambda: createFeature ---
     const createFeatureFn = new NodejsFunction(this, "CreateFeatureFn", {
-      entry: entry,
+      entry: entryCreate,
       handler: "handler",
       runtime: Runtime.NODEJS_20_X,
       memorySize: 256,
@@ -58,8 +59,27 @@ export class FeatureApi extends Construct {
       },
     });
 
-    // grant write to the table for create
+    const listFeaturesFn = new NodejsFunction(this, "ListFeaturesFn", {
+      entry: entryList,
+      handler: "handler",
+      runtime: Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ALLOWED_ORIGINS: allowedOrigins.join(","),
+        SET_GSI_NAME: "BySet",
+      },
+    });
+
+
+    // grant write/read to the table
     table.grantWriteData(createFeatureFn);
+    table.grantReadData(listFeaturesFn);
 
     // /features POST -> create
     const features = this.api.root.addResource("features");
@@ -67,6 +87,7 @@ export class FeatureApi extends Construct {
       // POC: unauthenticated; add authorizer later
       authorizationType: undefined,
     });
+    features.addMethod("GET", new LambdaIntegration(listFeaturesFn));
 
     this.apiUrl = this.api.url;
 

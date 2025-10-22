@@ -1,7 +1,7 @@
 // infra/stacks/sandbox-stack.ts
 import { Stack, StackProps, RemovalPolicy, CfnOutput } from "aws-cdk-lib";
 import { Construct } from "constructs";
-import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
+import { AttributeType, BillingMode, Table, ProjectionType  } from "aws-cdk-lib/aws-dynamodb";
 import { FeatureApi } from "../constructs/feature-api";
 
 export interface SandboxStackProps extends StackProps {
@@ -26,6 +26,13 @@ export class SandboxStack extends Stack {
       partitionKey: { name: "id", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
       removalPolicy,
+    });
+
+    featureTable.addGlobalSecondaryIndex({
+      indexName: "BySet",
+      partitionKey: { name: "setId", type: AttributeType.STRING },
+      sortKey: { name: "lastUpdated", type: AttributeType.STRING },
+      projectionType: ProjectionType.ALL,
     });
 
     // Stage-aware allowed origin (Amplify Hosting)
