@@ -1,16 +1,52 @@
 // lambda/handlers/createFeature.ts
-import type { APIGatewayProxyHandler } from "aws-lambda";
+import type { APIGatewayProxyHandler,
+  APIGatewayProxyEvent,
+  APIGatewayProxyResult } from "aws-lambda";
 import { randomUUID } from "crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 
 const TABLE_NAME = process.env.TABLE_NAME!;
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN!;
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function pickOrigin(event: any): string | undefined {
+  const o = event?.headers?.origin || event?.headers?.Origin;
+  return o && ALLOWED_ORIGINS.includes(o) ? o : undefined;
+}
+
+function corsHeaders(event?: APIGatewayProxyEvent): Record<string, string> {
+  const origin = pickOrigin(event);
+  const base: Record<string, string> = {
+    "Content-Type": "application/json"
+  };
+  if (origin) {
+    base["Access-Control-Allow-Origin"] = origin;
+    base["Access-Control-Allow-Methods"] = "POST,OPTIONS";
+    base["Access-Control-Allow-Headers"] = "Content-Type";
+  }
+  return base;
+}
+
+function response(
+  statusCode: number,
+  body: unknown,
+  event?: APIGatewayProxyEvent
+): APIGatewayProxyResult {
+  return {
+    statusCode,
+    headers: corsHeaders(event),
+    body: JSON.stringify(body)
+  };
+}
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 type FeatureRecord = {
   id: string;
+  setId: string; 
   kind: string;
   geometry: any;
   reportedAt?: string;
@@ -24,29 +60,30 @@ type FeatureRecord = {
 export const handler: APIGatewayProxyHandler = async (event) => {
   try {
     if (event.httpMethod === "OPTIONS") {
-      return { statusCode: 200, headers: corsHeaders(), body: "" };
+      return response(200, "", event);
     }
     if (event.httpMethod !== "POST") {
-      return response(405, { error: "Method Not Allowed" });
+      return response(405, { error: "Method Not Allowed" }, event);
     }
     if (!event.body) {
-      return response(400, { error: "Missing body" });
+      return response(400, { error: "Missing body" }, event);
     }
 
     let payload: any;
     try {
       payload = JSON.parse(event.body);
     } catch {
-      return response(400, { error: "Body must be valid JSON" });
+      return response(400, { error: "Body must be valid JSON" }, event);
     }
 
     if (!payload.kind || !payload.geometry) {
-      return response(400, { error: "Fields 'kind' and 'geometry' are required." });
+      return response(400, { error: "Fields 'kind' and 'geometry' are required." }, event);
     }
 
     const now = new Date().toISOString();
     const item: FeatureRecord = {
       id: payload.id ?? randomUUID(),
+      setId: payload.setId ?? "default",
       kind: payload.kind,
       geometry: payload.geometry,
       reportedAt: payload.reportedAt ?? now,
@@ -58,23 +95,9 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     };
 
     await doc.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
-    return response(201, { data: item });
+    return response(201, { data: item }, event);
   } catch (err) {
     console.error("createFeature error:", err);
-    return response(500, { error: "Internal Server Error" });
+    return response(500, { error: "Internal Server Error" }, event);
   }
 };
-
-function corsHeaders() {
-  return {
-    "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-    "Access-Control-Allow-Methods": "POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Allow-Credentials": "false",
-    "Content-Type": "application/json",
-  };
-}
-
-function response(statusCode: number, body: any) {
-  return { statusCode, headers: corsHeaders(), body: JSON.stringify(body) };
-}

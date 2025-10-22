@@ -29,16 +29,20 @@ export class SandboxStack extends Stack {
     });
 
     // Stage-aware allowed origin (Amplify Hosting)
-    const allowedOrigin =
+    const allowedOrigins =
       stage === "prod"
-        ? "https://main.dxhg8x6itzb3c.amplifyapp.com"
-        : "https://dev.dcasl6kzvuz11.amplifyapp.com";
+        ? ["https://main.dxhg8x6itzb3c.amplifyapp.com"]
+        : [
+            "https://dev.dcasl6kzvuz11.amplifyapp.com",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+          ];
 
     // --- API (as a construct) ---
     const featureApi = new FeatureApi(this, "FeatureApi", {
       stage,
       table: featureTable,
-      allowedOrigin,
+      allowedOrigins,
     });
 
     // Outputs

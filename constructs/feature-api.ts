@@ -12,7 +12,7 @@ import {
 export interface FeatureApiProps {
   stage: "dev" | "prod";
   table: Table;
-  allowedOrigin: string;
+  allowedOrigins: string[];
   // optional: pass an existing api if you want to compose multiple resources
   existingApi?: RestApi;
 }
@@ -24,7 +24,7 @@ export class FeatureApi extends Construct {
   constructor(scope: Construct, id: string, props: FeatureApiProps) {
     super(scope, id);
 
-    const { stage, table, allowedOrigin, existingApi } = props;
+    const { stage, table, allowedOrigins, existingApi } = props;
 
     // Create or reuse an API
     this.api =
@@ -32,7 +32,7 @@ export class FeatureApi extends Construct {
       new RestApi(this, "SandboxApi", {
         restApiName: `project-sandbox-${stage}-api`,
         defaultCorsPreflightOptions: {
-          allowOrigins: [allowedOrigin],
+          allowOrigins: allowedOrigins,
           allowMethods: ["POST", "OPTIONS"],
           allowHeaders: ["Content-Type"],
         },
@@ -54,7 +54,7 @@ export class FeatureApi extends Construct {
       },
       environment: {
         TABLE_NAME: table.tableName,
-        ALLOWED_ORIGIN: allowedOrigin,
+        ALLOWED_ORIGIN: allowedOrigins.join(","),
       },
     });
 
