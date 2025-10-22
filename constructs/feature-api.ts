@@ -1,0 +1,76 @@
+import { Construct } from "constructs";
+import * as path from "path";
+import { Duration, CfnOutput } from "aws-cdk-lib";
+import { Table } from "aws-cdk-lib/aws-dynamodb";
+import { Runtime } from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import {
+  RestApi,
+  LambdaIntegration,
+} from "aws-cdk-lib/aws-apigateway";
+
+export interface FeatureApiProps {
+  stage: "dev" | "prod";
+  table: Table;
+  allowedOrigin: string;
+  // optional: pass an existing api if you want to compose multiple resources
+  existingApi?: RestApi;
+}
+
+export class FeatureApi extends Construct {
+  public readonly api: RestApi;
+  public readonly apiUrl: string;
+
+  constructor(scope: Construct, id: string, props: FeatureApiProps) {
+    super(scope, id);
+
+    const { stage, table, allowedOrigin, existingApi } = props;
+
+    // Create or reuse an API
+    this.api =
+      existingApi ??
+      new RestApi(this, "SandboxApi", {
+        restApiName: `project-sandbox-${stage}-api`,
+        defaultCorsPreflightOptions: {
+          allowOrigins: [allowedOrigin],
+          allowMethods: ["POST", "OPTIONS"],
+          allowHeaders: ["Content-Type"],
+        },
+        deployOptions: { stageName: stage },
+      });
+
+    const entry = path.resolve(process.cwd(), "lambda/handlers/createFeature.ts");
+
+    // --- Lambda: createFeature ---
+    const createFeatureFn = new NodejsFunction(this, "CreateFeatureFn", {
+      entry: entry,
+      handler: "handler",
+      runtime: Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ALLOWED_ORIGIN: allowedOrigin,
+      },
+    });
+
+    // grant write to the table for create
+    table.grantWriteData(createFeatureFn);
+
+    // /features POST -> create
+    const features = this.api.root.addResource("features");
+    features.addMethod("POST", new LambdaIntegration(createFeatureFn), {
+      // POC: unauthenticated; add authorizer later
+      authorizationType: undefined,
+    });
+
+    this.apiUrl = this.api.url;
+
+    // Optional: expose useful outputs from inside the construct (handy in dev)
+    new CfnOutput(this, "ApiBaseUrl", { value: this.apiUrl });
+  }
+}

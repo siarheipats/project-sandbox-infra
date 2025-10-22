@@ -1,6 +1,8 @@
-import { Stack, StackProps, RemovalPolicy, CfnOutput, Tags } from "aws-cdk-lib";
+// infra/stacks/sandbox-stack.ts
+import { Stack, StackProps, RemovalPolicy, CfnOutput } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import { AttributeType, BillingMode, Table } from "aws-cdk-lib/aws-dynamodb";
+import { FeatureApi } from "../constructs/feature-api";
 
 export interface SandboxStackProps extends StackProps {
   stage: "dev" | "prod";
@@ -11,29 +13,41 @@ export class SandboxStack extends Stack {
     super(scope, id, props);
 
     const { stage } = props;
-    const suffix = stage; // "dev" | "prod"
+    const suffix = stage;
 
-    // Stage-aware defaults
-    const removalPolicy = stage === "prod" ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY;
-    const pointInTimeRecovery = stage === "prod";
+    const removalPolicy =
+      stage === "prod" ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY;
+
     const tableName = `FeatureRecords-${suffix}`;
 
+    // --- DynamoDB ---
     const featureTable = new Table(this, "FeatureRecords", {
-      tableName,                                  // FeatureRecords-dev / FeatureRecords-prod
+      tableName,
       partitionKey: { name: "id", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
-      pointInTimeRecovery,                        // on in prod, off in dev
-      removalPolicy,                              // retain in prod, destroy in dev
+      removalPolicy,
     });
 
-    // (Optional) Add GSIs later based on needs
-    // featureTable.addGlobalSecondaryIndex({ indexName: "KindIndex", partitionKey: { name: "kind", type: AttributeType.STRING } });
+    // Stage-aware allowed origin (Amplify Hosting)
+    const allowedOrigin =
+      stage === "prod"
+        ? "https://main.dxhg8x6itzb3c.amplifyapp.com"
+        : "https://dev.dcasl6kzvuz11.amplifyapp.com";
 
-    // Helpful tagging
-    Tags.of(this).add("app", "project-sandbox");
-    Tags.of(this).add("stage", stage);
+    // --- API (as a construct) ---
+    const featureApi = new FeatureApi(this, "FeatureApi", {
+      stage,
+      table: featureTable,
+      allowedOrigin,
+    });
 
-    new CfnOutput(this, "FeatureRecordsTableName", { value: featureTable.tableName });
-    new CfnOutput(this, "FeatureRecordsTableArn", { value: featureTable.tableArn });
+    // Outputs
+    new CfnOutput(this, "FeatureRecordsTableName", {
+      value: featureTable.tableName,
+    });
+    new CfnOutput(this, "FeatureRecordsTableArn", {
+      value: featureTable.tableArn,
+    });
+    new CfnOutput(this, "ApiBaseUrlOut", { value: featureApi.apiUrl });
   }
 }
