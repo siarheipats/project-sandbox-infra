@@ -55,7 +55,7 @@ export class FeatureApi extends Construct {
       },
       environment: {
         TABLE_NAME: table.tableName,
-        ALLOWED_ORIGIN: allowedOrigins.join(","),
+        ALLOWED_ORIGINS: allowedOrigins.join(","),
       },
     });
 
@@ -76,6 +76,40 @@ export class FeatureApi extends Construct {
       },
     });
 
+    const entryListSets = path.resolve(process.cwd(), "lambda/handlers/listSetIds.ts");
+    const listSetIdsFn = new NodejsFunction(this, "ListSetIdsFn", {
+      entry: entryListSets,
+      handler: "handler",
+      runtime: Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ALLOWED_ORIGINS: allowedOrigins.join(","),
+      },
+    });
+
+    const entryUpdate = path.resolve(process.cwd(), "lambda/handlers/updateFeature.ts");
+    const updateFeatureFn = new NodejsFunction(this, "UpdateFeatureFn", {
+      entry: entryUpdate,
+      handler: "handler",
+      runtime: Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ALLOWED_ORIGINS: allowedOrigins.join(","),
+      },
+    });
+
 
     // grant write/read to the table
     table.grantWriteData(createFeatureFn);
@@ -88,6 +122,37 @@ export class FeatureApi extends Construct {
       authorizationType: undefined,
     });
     features.addMethod("GET", new LambdaIntegration(listFeaturesFn));
+
+    // /features/sets GET -> return unique setId values
+    table.grantReadData(listSetIdsFn);
+    const sets = features.addResource("sets");
+    sets.addMethod("GET", new LambdaIntegration(listSetIdsFn));
+
+    // /features/{id} PUT/PATCH -> update feature
+    table.grantWriteData(updateFeatureFn);
+    const featureId = features.addResource("{id}");
+    featureId.addMethod("PUT", new LambdaIntegration(updateFeatureFn), { authorizationType: undefined });
+    featureId.addMethod("PATCH", new LambdaIntegration(updateFeatureFn), { authorizationType: undefined });
+
+    // /features/{id} DELETE -> delete feature
+    const entryDelete = path.resolve(process.cwd(), "lambda/handlers/deleteFeature.ts");
+    const deleteFeatureFn = new NodejsFunction(this, "DeleteFeatureFn", {
+      entry: entryDelete,
+      handler: "handler",
+      runtime: Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: Duration.seconds(5),
+      bundling: {
+        minify: true,
+        sourceMap: true,
+      },
+      environment: {
+        TABLE_NAME: table.tableName,
+        ALLOWED_ORIGINS: allowedOrigins.join(","),
+      },
+    });
+    table.grantWriteData(deleteFeatureFn);
+    featureId.addMethod("DELETE", new LambdaIntegration(deleteFeatureFn), { authorizationType: undefined });
 
     this.apiUrl = this.api.url;
 
