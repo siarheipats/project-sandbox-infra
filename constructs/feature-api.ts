@@ -33,7 +33,7 @@ export class FeatureApi extends Construct {
         restApiName: `project-sandbox-${stage}-api`,
         defaultCorsPreflightOptions: {
           allowOrigins: allowedOrigins,
-          allowMethods: ["GET", "POST", "OPTIONS"],
+          allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
           allowHeaders: ["Content-Type"],
         },
         deployOptions: { stageName: stage },
