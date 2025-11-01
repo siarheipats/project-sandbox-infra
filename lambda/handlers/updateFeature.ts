@@ -61,6 +61,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     "confirmed",
     "quantity",
     "notes",
+    "style",
   ];
 
   const patch: Record<string, any> = {};

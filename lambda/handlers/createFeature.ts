@@ -49,6 +49,7 @@ type FeatureRecord = {
   setId: string; 
   kind: string;
   geometry: any;
+  style?: any;
   reportedAt?: string;
   confirmed?: boolean;
   quantity?: number;
@@ -86,12 +87,13 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       setId: payload.setId ?? "default",
       kind: payload.kind,
       geometry: payload.geometry,
+      style: payload.style,
       reportedAt: payload.reportedAt ?? now,
       confirmed: payload.confirmed ?? false,
       quantity: payload.quantity,
       notes: payload.notes,
       lastUpdated: now,
-      schemaVersion: 1,
+      schemaVersion: 2,
     };
 
     await doc.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
