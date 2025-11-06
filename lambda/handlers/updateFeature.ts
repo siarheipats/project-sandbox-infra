@@ -6,10 +6,13 @@ import type {
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { EventBridgeClient, PutEventsCommand } from "@aws-sdk/client-eventbridge";
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const eb = new EventBridgeClient({});
 const TABLE_NAME = process.env.TABLE_NAME!;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+const EVENT_BUS_NAME = process.env.EVENT_BUS_NAME;
 
 function pickOrigin(e?: APIGatewayProxyEvent) {
   const o = e?.headers?.origin || e?.headers?.Origin;
@@ -108,8 +111,24 @@ export const handler: APIGatewayProxyHandler = async (event) => {
         ReturnValues: "ALL_NEW",
       })
     );
+    const updated = (result.Attributes ?? null) as any;
+    // Publish event (best-effort)
+    if (EVENT_BUS_NAME && updated) {
+      try {
+        await eb.send(new PutEventsCommand({
+          Entries: [
+            {
+              Source: "feature-api",
+              DetailType: "FeatureUpdated",
+              Detail: JSON.stringify({ type: "FeatureUpdated", setId: updated.setId, id, feature: updated, v: 1 }),
+              EventBusName: EVENT_BUS_NAME,
+            },
+          ],
+        }));
+      } catch (err) { console.error("updateFeature: failed to put event", err); }
+    }
 
-    return resp(200, { data: result.Attributes ?? null }, event);
+    return resp(200, { data: updated }, event);
   } catch (err: any) {
     console.error("updateFeature error:", err);
     if (err?.name === "ConditionalCheckFailedException") {

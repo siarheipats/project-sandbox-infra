@@ -8,6 +8,7 @@ import {
   RestApi,
   LambdaIntegration,
 } from "aws-cdk-lib/aws-apigateway";
+import * as events from "aws-cdk-lib/aws-events";
 
 export interface FeatureApiProps {
   stage: "dev" | "prod";
@@ -15,6 +16,8 @@ export interface FeatureApiProps {
   allowedOrigins: string[];
   // optional: pass an existing api if you want to compose multiple resources
   existingApi?: RestApi;
+  // optional: event bus to publish feature change events
+  eventBus?: events.IEventBus;
 }
 
 export class FeatureApi extends Construct {
@@ -24,7 +27,7 @@ export class FeatureApi extends Construct {
   constructor(scope: Construct, id: string, props: FeatureApiProps) {
     super(scope, id);
 
-    const { stage, table, allowedOrigins, existingApi } = props;
+    const { stage, table, allowedOrigins, existingApi, eventBus } = props;
 
     // Create or reuse an API
     this.api =
@@ -56,6 +59,7 @@ export class FeatureApi extends Construct {
       environment: {
         TABLE_NAME: table.tableName,
         ALLOWED_ORIGINS: allowedOrigins.join(","),
+        ...(eventBus ? { EVENT_BUS_NAME: (eventBus as any).eventBusName } : {}),
       },
     });
 
@@ -107,6 +111,7 @@ export class FeatureApi extends Construct {
       environment: {
         TABLE_NAME: table.tableName,
         ALLOWED_ORIGINS: allowedOrigins.join(","),
+        ...(eventBus ? { EVENT_BUS_NAME: (eventBus as any).eventBusName } : {}),
       },
     });
 
@@ -149,10 +154,18 @@ export class FeatureApi extends Construct {
       environment: {
         TABLE_NAME: table.tableName,
         ALLOWED_ORIGINS: allowedOrigins.join(","),
+        ...(eventBus ? { EVENT_BUS_NAME: (eventBus as any).eventBusName } : {}),
       },
     });
     table.grantWriteData(deleteFeatureFn);
     featureId.addMethod("DELETE", new LambdaIntegration(deleteFeatureFn), { authorizationType: undefined });
+
+    // If an event bus is provided, allow publishers and set env
+    if (eventBus) {
+      eventBus.grantPutEventsTo(createFeatureFn);
+      eventBus.grantPutEventsTo(updateFeatureFn);
+      eventBus.grantPutEventsTo(deleteFeatureFn);
+    }
 
     this.apiUrl = this.api.url;
 

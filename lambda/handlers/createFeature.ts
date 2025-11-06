@@ -5,12 +5,14 @@ import type { APIGatewayProxyHandler,
 import { randomUUID } from "crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { EventBridgeClient, PutEventsCommand } from "@aws-sdk/client-eventbridge";
 
 const TABLE_NAME = process.env.TABLE_NAME!;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
   .split(",")
   .map(s => s.trim())
   .filter(Boolean);
+const EVENT_BUS_NAME = process.env.EVENT_BUS_NAME;
 
 function pickOrigin(event: any): string | undefined {
   const o = event?.headers?.origin || event?.headers?.Origin;
@@ -43,6 +45,7 @@ function response(
 }
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const eb = new EventBridgeClient({});
 
 type FeatureRecord = {
   id: string;
@@ -97,6 +100,21 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     };
 
     await doc.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
+    // Publish event (best-effort)
+    if (EVENT_BUS_NAME) {
+      try {
+        await eb.send(new PutEventsCommand({
+          Entries: [
+            {
+              Source: "feature-api",
+              DetailType: "FeatureCreated",
+              Detail: JSON.stringify({ type: "FeatureCreated", setId: item.setId, id: item.id, feature: item, v: 1 }),
+              EventBusName: EVENT_BUS_NAME,
+            },
+          ],
+        }));
+      } catch (err) { console.error("createFeature: failed to put event", err); }
+    }
     return response(201, { data: item }, event);
   } catch (err) {
     console.error("createFeature error:", err);

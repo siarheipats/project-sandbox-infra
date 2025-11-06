@@ -3,6 +3,8 @@ import { Stack, StackProps, RemovalPolicy, CfnOutput } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import { AttributeType, BillingMode, Table, ProjectionType  } from "aws-cdk-lib/aws-dynamodb";
 import { FeatureApi } from "../constructs/feature-api";
+import * as events from "aws-cdk-lib/aws-events";
+import { RealtimeWs } from "../constructs/realtime-ws";
 
 export interface SandboxStackProps extends StackProps {
   stage: "dev" | "prod";
@@ -46,10 +48,22 @@ export class SandboxStack extends Stack {
           ];
 
     // --- API (as a construct) ---
+    // Create EventBridge bus for feature events
+    const featureBus = new events.EventBus(this, "FeatureEvents", {
+      eventBusName: `FeatureEvents-${stage}`,
+    });
+
     const featureApi = new FeatureApi(this, "FeatureApi", {
       stage,
       table: featureTable,
       allowedOrigins,
+      eventBus: featureBus,
+    });
+
+    // Realtime WebSocket API subscribed to events for broadcasting
+    const realtime = new RealtimeWs(this, "RealtimeWs", {
+      stage,
+      eventBus: featureBus,
     });
 
     // Outputs
@@ -60,5 +74,6 @@ export class SandboxStack extends Stack {
       value: featureTable.tableArn,
     });
     new CfnOutput(this, "ApiBaseUrlOut", { value: featureApi.apiUrl });
+    new CfnOutput(this, "WebSocketUrlOut", { value: realtime.wsUrl });
   }
 }
