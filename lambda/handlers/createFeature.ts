@@ -84,6 +84,16 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       return response(400, { error: "Fields 'kind' and 'geometry' are required." }, event);
     }
 
+    // Normalize & validate notes (optional, <=250 chars)
+    if (payload.notes !== undefined) {
+      if (typeof payload.notes !== 'string') {
+        return response(400, { error: "'notes' must be a string" }, event);
+      }
+      if (payload.notes.length > 250) {
+        payload.notes = payload.notes.slice(0, 250);
+      }
+    }
+
     const now = new Date().toISOString();
     const item: FeatureRecord = {
       id: payload.id ?? randomUUID(),

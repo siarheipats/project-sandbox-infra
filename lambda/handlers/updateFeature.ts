@@ -74,6 +74,16 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     }
   }
 
+  // Validate notes if present
+  if (patch.notes !== undefined) {
+    if (typeof patch.notes !== 'string') {
+      return resp(400, { error: "'notes' must be a string" }, event);
+    }
+    if (patch.notes.length > 250) {
+      patch.notes = patch.notes.slice(0, 250);
+    }
+  }
+
   if (Object.keys(patch).length === 0) {
     return resp(400, { error: "No updatable fields provided" }, event);
   }
