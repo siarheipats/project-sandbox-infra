@@ -125,12 +125,13 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     // Publish event (best-effort)
     if (EVENT_BUS_NAME && updated) {
       try {
+        const changedFields = Object.keys(patch);
         await eb.send(new PutEventsCommand({
           Entries: [
             {
               Source: "feature-api",
               DetailType: "FeatureUpdated",
-              Detail: JSON.stringify({ type: "FeatureUpdated", setId: updated.setId, id, feature: updated, v: 1 }),
+              Detail: JSON.stringify({ type: "FeatureUpdated", setId: updated.setId, id, feature: updated, changedFields, v: 1 }),
               EventBusName: EVENT_BUS_NAME,
             },
           ],
