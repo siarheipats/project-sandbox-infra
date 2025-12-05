@@ -1,3 +1,15 @@
+/**
+ * RealtimeWs Construct
+ *
+ * Provisions a WebSocket API for realtime updates with connection management
+ * stored in DynamoDB. Subscribes a broadcaster Lambda to EventBridge feature
+ * events and posts messages to connected clients (scoped by setId).
+ *
+ * Routes:
+ * - $connect / $disconnect: manage connection lifecycle
+ * - join: associate a connection with a setId
+ * - $default: no-op handler
+ */
 import { Construct } from "constructs";
 import { Duration, CfnOutput, Stack, ArnFormat } from "aws-cdk-lib";
 import { AttributeType, BillingMode, Table, ProjectionType } from "aws-cdk-lib/aws-dynamodb";

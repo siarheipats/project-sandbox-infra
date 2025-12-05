@@ -1,3 +1,16 @@
+/**
+ * FeatureApi Construct
+ *
+ * Provisions a REST API for feature CRUD backed by Lambda functions.
+ * - POST /features → createFeature
+ * - GET /features → listFeatures
+ * - GET /features/sets → listSetIds
+ * - PUT|PATCH /features/{id} → updateFeature
+ * - DELETE /features/{id} → deleteFeature
+ *
+ * CORS is configured with stage-aware allowed origins. Optionally publishes
+ * EventBridge events (FeatureCreated/Updated/Deleted) when an event bus is supplied.
+ */
 import { Construct } from "constructs";
 import * as path from "path";
 import { Duration, CfnOutput } from "aws-cdk-lib";

@@ -1,4 +1,15 @@
-// infra/stacks/sandbox-stack.ts
+/**
+ * SandboxStack
+ *
+ * CDK stack wiring DynamoDB storage, EventBridge bus, REST API, and WebSocket API.
+ * - Creates `FeatureRecords-{stage}` table with GSI `BySet`
+ * - Configures stage-aware CORS origins for the REST API
+ * - Emits useful outputs: API base URL, WebSocket URL, table identifiers
+ *
+ * Constructs composed:
+ * - FeatureApi: REST feature endpoints and Lambda handlers
+ * - RealtimeWs: WebSocket API subscribed to feature events for broadcast
+ */
 import { Stack, StackProps, RemovalPolicy, CfnOutput } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import { AttributeType, BillingMode, Table, ProjectionType  } from "aws-cdk-lib/aws-dynamodb";
