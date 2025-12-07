@@ -27,9 +27,7 @@ export interface FeatureApiProps {
   stage: "dev" | "prod";
   table: Table;
   allowedOrigins: string[];
-  // optional: pass an existing api if you want to compose multiple resources
   existingApi?: RestApi;
-  // optional: event bus to publish feature change events
   eventBus?: events.IEventBus;
 }
 
@@ -42,7 +40,6 @@ export class FeatureApi extends Construct {
 
     const { stage, table, allowedOrigins, existingApi, eventBus } = props;
 
-    // Create or reuse an API
     this.api =
       existingApi ??
       new RestApi(this, "SandboxApi", {
@@ -58,7 +55,6 @@ export class FeatureApi extends Construct {
     const entryCreate = path.resolve(process.cwd(), "lambda/handlers/createFeature.ts");
     const entryList = path.resolve(process.cwd(), "lambda/handlers/listFeatures.ts");
 
-    // --- Lambda: createFeature ---
     const createFeatureFn = new NodejsFunction(this, "CreateFeatureFn", {
       entry: entryCreate,
       handler: "handler",
@@ -182,7 +178,6 @@ export class FeatureApi extends Construct {
 
     this.apiUrl = this.api.url;
 
-    // Optional: expose useful outputs from inside the construct (handy in dev)
     new CfnOutput(this, "ApiBaseUrl", { value: this.apiUrl });
   }
 }
